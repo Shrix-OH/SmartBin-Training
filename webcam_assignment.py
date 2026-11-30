@@ -35,12 +35,51 @@ print(f"Current TCP:    {actual_pose}")
 
 # -------------------------------------------------------------------------------------
 
-pose0 = [0.657, 0.4, 0.441, 0.0, 3.14, 0.0]
-pose1 = [0.657, 0.2, 0.441, 0.0, 3.14, 0.0]
-pose2 = [0.657, 0.0, 0.441, 0.0, 3.14, 0.0]
-pose3 = [0.657, -0.2, 0.441, 0.0, 3.14, 0.0]
-pose4 = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
-pose5 = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
+# 0 -> Yellow
+# 1 -> Red
+# 2 -> Blue
+# 3 -> Mack
+
+# MINIMUM Z IS ~1
+
+# Hover above poses
+pose0up = [0.657, -0.253, 0.162, 0.0, 3.14, 0.0] # X
+pose1up = [0.657, -0.152, 0.162, 0.0, 3.14, 0.0]
+pose2up = [0.657, 0.048, 0.162, 0.0, 3.14, 0.0]
+pose3up = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
+#pose4up = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
+#pose5up = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
+
+# Collect items poses
+pose0down = [0.657, -0.253, 0.125, 0.0, 3.14, 0.0] 
+pose1down = [0.657, -0.152, 0.125, 0.0, 3.14, 0.0]
+pose2down = [0.657, 0.048, 0.125, 0.0, 3.14, 0.0]
+pose3down = [0.637, 0.052, 0.113, 0.0, 3.14, 0.0]
+#pose4down = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
+#pose5down = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
+
+# TBD - Clear high, avoid colisions
+pose0clear = [0.657, -0.253, 0.162, 0.0, 3.14, 0.0]
+pose1clear = [0.657, -0.152, 0.162, 0.0, 3.14, 0.0]
+pose2clear = [0.657, 0.048, 0.162, 0.0, 3.14, 0.0]
+pose3clear = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
+#pose4clear = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
+#pose5clear = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
+
+
+poseDeposit = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
+poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
+
+ROBOT_POSE_SEQUENCES = {
+    0: [pose0up, pose0down, pose0clear],
+    1: [pose1up, pose1down, pose1clear],
+    2: [pose2up, pose2down, pose2clear],
+    3: [pose3up, pose3down, pose3clear],
+    #4: [pose4up, pose4down, pose4clear],
+    #5: [pose5up, pose5down, pose5clear],
+}
+VOTE_WINDOW_SECONDS = 1.0
+MIN_CLASS_VOTES = 3
 
 
 def parse_args() -> argparse.Namespace:
@@ -83,6 +122,10 @@ def main() -> None:
     window_name = "YOLOv8 Webcam"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
+    class_counts = {}
+    vote_started_at = None
+    waiting_for_clear = False
+
     # Main inference loop
     while True:
         ret, frame = cap.read()
@@ -101,40 +144,78 @@ def main() -> None:
 
         # LOGIC FOR ROBOT -----------------------------------------------------------
 
-        if results[0].boxes is not None and len(results[0].boxes) > 0:
-            if results[0].boxes.cls[0] == 0:  # Assuming class 0 is the target class
-                print("0 detected!")
-                rtde_c.moveL(pose0, speed=0.1, acceleration=0.1)
-                #time.sleep(1)
+        boxes = results[0].boxes
+        detected_classes = set()
+        if boxes is not None and len(boxes) > 0:
+            detected_classes = {int(class_id) for class_id in boxes.cls.tolist()}
 
-            elif results[0].boxes.cls[0] == 1:  # Assuming class 1 is another class
-                print("1 detected!")
-                rtde_c.moveL(pose1, speed=0.1, acceleration=0.1)
-                #time.sleep(1)
+        if waiting_for_clear:
+            if not detected_classes:
+                waiting_for_clear = False
+                print("Detection cleared; ready to confirm another object.")
+        else:
+            if detected_classes:
+                if vote_started_at is None:
+                    vote_started_at = time.monotonic()
+                    class_counts.clear()
 
-            elif results[0].boxes.cls[0] == 2:  # Assuming class 2 is yet another class
-                print("2 detected!")
-                rtde_c.moveL(pose2, speed=0.1, acceleration=0.1)
-                #time.sleep(1)
+                # Count a class once per frame, even if several boxes have that class.
+                for class_id in detected_classes:
+                    class_counts[class_id] = class_counts.get(class_id, 0) + 1
 
-            elif results[0].boxes.cls[0] == 3:  # Assuming class 3 is yet another class
-                print("3 detected!")
-                rtde_c.moveL(pose3, speed=0.1, acceleration=0.1)
-                #time.sleep(1)
+            if (
+                vote_started_at is not None
+                and time.monotonic() - vote_started_at >= VOTE_WINDOW_SECONDS
+            ):
+                highest_vote_count = max(class_counts.values(), default=0)
+                winning_classes = [
+                    class_id
+                    for class_id, count in class_counts.items()
+                    if count == highest_vote_count
+                ]
 
-            elif results[0].boxes.cls[0] == 4:  # Assuming class 4 is yet another class
-                print("4 detected!")
-                rtde_c.moveL(pose4, speed=0.1, acceleration=0.1)
-                #time.sleep(1)
+                if highest_vote_count >= MIN_CLASS_VOTES and len(winning_classes) == 1:
+                    winning_class = winning_classes[0]
+                    pose_sequence = ROBOT_POSE_SEQUENCES.get(winning_class)
+                    if pose_sequence:
+                        print(
+                            f"Class {winning_class} confirmed "
+                            f"({highest_vote_count} frame votes); "
+                            f"executing {len(pose_sequence)} pose(s)."
+                        )
 
-            elif results[0].boxes.cls[0] == 5:  # Assuming class 5 is yet another class
-                print("5 detected!")
-                rtde_c.moveL(pose5, speed=0.1, acceleration=0.1)
-                #time.sleep(1)
+                        # ---------- DO MOVES HERE ----------
 
-            else:
-                print("Nothing detected!")
-                #time.sleep(1)
+                        rtde_c.moveL(pose_sequence[0], speed=0.1, acceleration=0.1)
+
+                        rtde_c.moveL(pose_sequence[1], speed=0.1, acceleration=0.1)
+
+                        # Gripper grab
+                        ######################
+                        print("Doing a grip")
+
+                        rtde_c.moveL(pose_sequence[2], speed=0.1, acceleration=0.1)
+
+                        rtde_c.moveL(poseDeposit, speed=0.1, acceleration=0.1)
+
+                        # Release gripper
+                        ######################
+                        print("Undoing a grip")
+
+                        rtde_c.moveL(poseHome, speed=0.1, acceleration=0.1)
+
+                        waiting_for_clear = True
+
+                        # ---------- DO MOVES HERE ----------
+
+
+                    else:
+                        print(f"Confirmed class {winning_class} has no pose sequence.")
+                else:
+                    print("No clear class confirmation; robot will not move.")
+
+                class_counts.clear()
+                vote_started_at = None
 
                 
 
