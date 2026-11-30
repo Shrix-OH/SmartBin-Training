@@ -10,16 +10,26 @@ import sys
 import cv2
 from ultralytics import YOLO
 
+# ------------------------------ Connection ----------------------------------------------
+
+import socket
+import time
+
+ROBOT_IP = "192.168.77.2"
+port = 29999
+
+with socket.create_connection((ROBOT_IP, port), timeout=5) as s:
+s.settimeout(10)
+print(s.recv(4096).decode().strip())
+
 
 # ------------------------------ ROBOTS ----------------------------------------------
 
 import rtde_control
 import rtde_receive
 import rtde_io
-import time
 import numpy as np
 
-ROBOT_IP = "192.168.77.2"
 
 # ─── Connect ───────────────────────────────────────────────
 rtde_c = rtde_control.RTDEControlInterface(ROBOT_IP)
@@ -59,15 +69,15 @@ pose3down = [0.637, 0.052, 0.113, 0.0, 3.14, 0.0]
 #pose5down = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 
 # TBD - Clear high, avoid colisions
-pose0clear = [0.657, -0.253, 0.162, 0.0, 3.14, 0.0]
-pose1clear = [0.657, -0.152, 0.162, 0.0, 3.14, 0.0]
-pose2clear = [0.657, 0.048, 0.162, 0.0, 3.14, 0.0]
-pose3clear = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
+pose0clear = [0.657, -0.253, 0.192, 0.0, 3.14, 0.0]
+pose1clear = [0.657, -0.152, 0.192, 0.0, 3.14, 0.0]
+pose2clear = [0.657, 0.048, 0.192, 0.0, 3.14, 0.0]
+pose3clear = [0.637, 0.052, 0.192, 0.0, 3.14, 0.0]
 #pose4clear = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
 #pose5clear = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 
 
-poseDeposit = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
+poseDeposit = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0] # TBD
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
 
 ROBOT_POSE_SEQUENCES = {
@@ -92,7 +102,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", type=str, default=None, help="Device: 0, 0,1 or cpu")
     parser.add_argument("--camera", type=int, default=0, help="Webcam index (0 is default laptop camera, 1 for external USB camera)")
     parser.add_argument("--imgsz", type=int, default=640, help="Inference image size")
-    parser.add_argument("--conf", type=float, default=0.45, help="Confidence threshold")
+    parser.add_argument("--conf", type=float, default=0.75, help="Confidence threshold")
     parser.add_argument("--iou", type=float, default=0.45, help="NMS IoU threshold")
 
     return parser.parse_args()
@@ -190,9 +200,23 @@ def main() -> None:
 
                         rtde_c.moveL(pose_sequence[1], speed=0.1, acceleration=0.1)
 
-                        # Gripper grab
-                        ######################
+                        # Gripper grab ###############################################################
                         print("Doing a grip")
+
+                        # Load vggrip program
+                        s.sendall(b"load vggrip.urp\n")
+                        response = s.recv(4096).decode().strip()
+                        print("Load:", response)
+                        if not response.startswith("Loading program:"):
+                        raise RuntimeError("Could not load vggrip.urp")
+
+                        # Apply vacuum
+                        s.sendall(b"play\n")
+                        response = s.recv(4096).decode().strip()
+                        print("Play:", response)
+                        if not response.startswith("Starting program"):
+                        raise RuntimeError("Could not start vggrip.urp")
+
 
                         rtde_c.moveL(pose_sequence[2], speed=0.1, acceleration=0.1)
 
@@ -201,6 +225,20 @@ def main() -> None:
                         # Release gripper
                         ######################
                         print("Undoing a grip")
+
+                        # Load vgrelease program
+                        s.sendall(b"load vgrelease.urp\n")
+                        response = s.recv(4096).decode().strip()
+                        print("Load:", response)
+                        if not response.startswith("Loading program:"):
+                        raise RuntimeError("Could not load vgrelease.urp")
+
+                        # Release vacuum
+                        s.sendall(b"play\n")
+                        response = s.recv(4096).decode().strip()
+                        print("Play:", response)
+                        if not response.startswith("Starting program"):
+                        raise RuntimeError("Could not start vgrelease.urp")
 
                         rtde_c.moveL(poseHome, speed=0.1, acceleration=0.1)
 
