@@ -191,7 +191,6 @@ def main() -> None:
                         rtde_c.moveL(pose_sequence[1], speed=0.1, acceleration=0.1)
 
                         # Gripper grab
-                        ######################
                         print("Doing a grip")
 
                         rtde_c.moveL(pose_sequence[2], speed=0.1, acceleration=0.1)
@@ -199,10 +198,15 @@ def main() -> None:
                         rtde_c.moveL(poseDeposit, speed=0.1, acceleration=0.1)
 
                         # Release gripper
-                        ######################
                         print("Undoing a grip")
 
+                        # Start Conveyor moving here
+
                         rtde_c.moveL(poseHome, speed=0.1, acceleration=0.1)
+
+                        # Pause / delay here for converyor to finish
+
+                        # Turn conveyor off
 
                         waiting_for_clear = True
 
@@ -216,11 +220,6 @@ def main() -> None:
 
                 class_counts.clear()
                 vote_started_at = None
-
-                
-
-
-
 
         # Exit on ESC or 'q' key
         key = cv2.waitKey(1) & 0xFF
