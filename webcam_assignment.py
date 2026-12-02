@@ -66,7 +66,8 @@ pose3clear = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
 #pose4clear = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
 #pose5clear = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 
-
+# add pose above deposit here
+# ----------------------------
 poseDeposit = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
 
@@ -195,6 +196,10 @@ def main() -> None:
 
                         rtde_c.moveL(pose_sequence[2], speed=0.1, acceleration=0.1)
 
+
+                        # Add pose for above the drop, then lower to next one
+
+                        # This needs to move to new deposit location (possibly needs a pose before it)
                         rtde_c.moveL(poseDeposit, speed=0.1, acceleration=0.1)
 
                         # Release gripper
@@ -202,6 +207,7 @@ def main() -> None:
 
                         # Start Conveyor moving here
 
+                        # Move to home
                         rtde_c.moveL(poseHome, speed=0.1, acceleration=0.1)
 
                         # Pause / delay here for converyor to finish
