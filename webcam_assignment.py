@@ -6,10 +6,11 @@ import argparse
 from pathlib import Path
 import sys
 
+from VGGripper import grip, release
+
 # Computer vision and YOLOv8 imports
 import cv2
 from ultralytics import YOLO
-
 
 # ------------------------------ ROBOTS ----------------------------------------------
 
@@ -46,7 +47,7 @@ print(f"Current TCP:    {actual_pose}")
 # Hover above poses
 pose0up = [0.657, -0.253, 0.162, 0.0, 3.14, 0.0] # X
 pose1up = [0.657, -0.152, 0.162, 0.0, 3.14, 0.0]
-pose2up = [0.657, 0.048, 0.162, 0.0, 3.14, 0.0]
+pose2up = [0.657, -0.048, 0.162, 0.0, 3.14, 0.0]
 pose3up = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
 #pose4up = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
 #pose5up = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
@@ -54,7 +55,7 @@ pose3up = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
 # Collect items poses
 pose0down = [0.657, -0.253, 0.125, 0.0, 3.14, 0.0] 
 pose1down = [0.657, -0.152, 0.125, 0.0, 3.14, 0.0]
-pose2down = [0.657, 0.048, 0.125, 0.0, 3.14, 0.0]
+pose2down = [0.657, -0.048, 0.125, 0.0, 3.14, 0.0]
 pose3down = [0.637, 0.052, 0.113, 0.0, 3.14, 0.0]
 #pose4down = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
 #pose5down = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
@@ -62,15 +63,16 @@ pose3down = [0.637, 0.052, 0.113, 0.0, 3.14, 0.0]
 # TBD - Clear high, avoid colisions
 pose0clear = [0.657, -0.253, 0.162, 0.0, 3.14, 0.0]
 pose1clear = [0.657, -0.152, 0.162, 0.0, 3.14, 0.0]
-pose2clear = [0.657, 0.048, 0.162, 0.0, 3.14, 0.0]
+pose2clear = [0.657, -0.048, 0.162, 0.0, 3.14, 0.0]
 pose3clear = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
 #pose4clear = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
 #pose5clear = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 
 # add pose above deposit here
 # ----------------------------
-poseDrop = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0] # placeholder for now, will need to be above the deposit location
-poseDeposit = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
+poseDrop = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0] # placeholder for now, will need to be above the deposit location
+poseDeposit = [0.7978, -0.319, 0.2332, 0.0, 3.14, 0.0]
+
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
 
 ROBOT_POSE_SEQUENCES = {
@@ -82,7 +84,7 @@ ROBOT_POSE_SEQUENCES = {
     #5: [pose5up, pose5down, pose5clear],
 }
 VOTE_WINDOW_SECONDS = 1.0
-MIN_CLASS_VOTES = 20
+MIN_CLASS_VOTES = 5
 
 def parse_args() -> argparse.Namespace:
 
@@ -196,19 +198,27 @@ def main() -> None:
 
                         # Suction cubes or tin
                         print("Doing a grip")
+                        grip()
+                        time.sleep(1.5)  # Wait for suction to engage
+                        rtde_c.reuploadScript()
 
                         # Move up to clear
                         rtde_c.moveL(pose_sequence[2], speed=0.1, acceleration=0.1)
-
+                        time.sleep(1.5)  # Wait for robot to stabilize
 
                         # Add pose for above the drop, then lower to next one
                         rtde_c.moveL(poseDrop, speed=0.1, acceleration=0.1) # Move to above the deposit location
+                        time.sleep(1.5)
 
                         # This needs to move to new deposit location (possibly needs a pose before it)
                         rtde_c.moveL(poseDeposit, speed=0.1, acceleration=0.1)
+                        time.sleep(1.5)
 
                         # Release gripper
                         print("Undoing a grip")
+                        release()
+                        time.sleep(1.5)
+                        rtde_c.reuploadScript()
 
                         # Start Conveyor moving here
                         rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, True) #turns on conveyor
