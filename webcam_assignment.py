@@ -188,7 +188,7 @@ def main() -> None:
                             f"executing {len(pose_sequence)} pose(s)."
                         )
 
-                        # ---------- DO MOVES HERE ----------
+                        # ---------- DO MOVES HERE (ROBOT STUFF) ----------
 
                         # Move to above object
                         rtde_c.moveL(pose_sequence[0], speed=0.1, acceleration=0.1)
@@ -204,31 +204,35 @@ def main() -> None:
 
                         # Move up to clear
                         rtde_c.moveL(pose_sequence[2], speed=0.1, acceleration=0.1)
-                        time.sleep(1.5)  # Wait for robot to stabilize
+                        time.sleep(0.5) # Debugging wait
 
                         # Add pose for above the drop, then lower to next one
                         rtde_c.moveL(poseDrop, speed=0.1, acceleration=0.1) # Move to above the deposit location
-                        time.sleep(1.5)
+                        time.sleep(0.5) # Debugging wait
 
                         # This needs to move to new deposit location (possibly needs a pose before it)
                         rtde_c.moveL(poseDeposit, speed=0.1, acceleration=0.1)
-                        time.sleep(1.5)
+                        time.sleep(0.5) # Debugging wait
 
                         # Release gripper
                         print("Undoing a grip")
                         release()
-                        time.sleep(1.5)
+                        time.sleep(1.5) # Debugging wait
                         rtde_c.reuploadScript()
+                        time.sleep(3) # Debug statement incase this takes a second as conveyor is being weird
 
                         # Start Conveyor moving here
                         rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, True) #turns on conveyor
                         try:
                             rtde_c.moveL(poseHome, speed=0.1, acceleration=0.1) #Return while conveyor runs
+                        except Exception as e:
+                            print(f"Error trying to move home while running conveyor: {e}")
                         finally:
                              rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False) #turns off conveyor
 
                         waiting_for_clear = True
-                        # ---------- DO MOVES HERE ----------
+
+                        # ---------- DO MOVES HERE (ROBOT STUFF) ----------
 
 
                     else:
