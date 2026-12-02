@@ -20,6 +20,7 @@ import time
 import numpy as np
 
 ROBOT_IP = "192.168.77.2"
+CONVEYOR_OUTPUT = 1
 
 # ─── Connect ───────────────────────────────────────────────
 rtde_c = rtde_control.RTDEControlInterface(ROBOT_IP)
@@ -206,16 +207,13 @@ def main() -> None:
                         print("Undoing a grip")
 
                         # Start Conveyor moving here
-
-                        # Move to home
-                        rtde_c.moveL(poseHome, speed=0.1, acceleration=0.1)
-
-                        # Pause / delay here for converyor to finish
-
-                        # Turn conveyor off
+                        rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, True) #turns on conveyor
+                        try:
+                            rtde_c.moveL(poseHome, speed=0.1, acceleration=0.1) #Return while conveyor runs
+                        finally:
+                             rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False) #turns off conveyor
 
                         waiting_for_clear = True
-
                         # ---------- DO MOVES HERE ----------
 
 
