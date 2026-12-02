@@ -81,8 +81,7 @@ ROBOT_POSE_SEQUENCES = {
     #5: [pose5up, pose5down, pose5clear],
 }
 VOTE_WINDOW_SECONDS = 1.0
-MIN_CLASS_VOTES = 3
-
+MIN_CLASS_VOTES = 20
 
 def parse_args() -> argparse.Namespace:
 
@@ -188,13 +187,16 @@ def main() -> None:
 
                         # ---------- DO MOVES HERE ----------
 
+                        # Move to above object
                         rtde_c.moveL(pose_sequence[0], speed=0.1, acceleration=0.1)
 
+                        # Lower to collect
                         rtde_c.moveL(pose_sequence[1], speed=0.1, acceleration=0.1)
 
-                        # Gripper grab
+                        # Suction cubes or tin
                         print("Doing a grip")
 
+                        # Move up to clear
                         rtde_c.moveL(pose_sequence[2], speed=0.1, acceleration=0.1)
 
 
