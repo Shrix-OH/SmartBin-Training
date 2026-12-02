@@ -69,6 +69,7 @@ pose3clear = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
 
 # add pose above deposit here
 # ----------------------------
+poseDrop = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0] # placeholder for now, will need to be above the deposit location
 poseDeposit = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
 
@@ -201,6 +202,7 @@ def main() -> None:
 
 
                         # Add pose for above the drop, then lower to next one
+                        rtde_c.moveL(poseDrop, speed=0.1, acceleration=0.1) # Move to above the deposit location
 
                         # This needs to move to new deposit location (possibly needs a pose before it)
                         rtde_c.moveL(poseDeposit, speed=0.1, acceleration=0.1)
