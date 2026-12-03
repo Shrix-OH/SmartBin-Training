@@ -126,6 +126,7 @@ def main() -> None:
     window_name = "YOLOv8 Webcam"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
+# Variables for loop logic
     class_counts = {}
     vote_started_at = None
     waiting_for_clear = False
@@ -148,39 +149,54 @@ def main() -> None:
 
         # LOGIC FOR ROBOT -----------------------------------------------------------
 
+        # Take detected classes from frame
         boxes = results[0].boxes
+
+        # Remove duplicates
         detected_classes = set()
+
         if boxes is not None and len(boxes) > 0:
             detected_classes = {int(class_id) for class_id in boxes.cls.tolist()}
 
+        # Logic for during / after detection
         if waiting_for_clear:
             if not detected_classes:
                 waiting_for_clear = False
                 print("Detection cleared; ready to confirm another object.")
+        
+        # Otherwise start detecting again
         else:
+
+            # Items detected
             if detected_classes:
+
+                # If first detected, start voting
                 if vote_started_at is None:
                     vote_started_at = time.monotonic()
                     class_counts.clear()
 
-                # Count a class once per frame, even if several boxes have that class.
+                # Count a class once per frame, even if multiple present
                 for class_id in detected_classes:
                     class_counts[class_id] = class_counts.get(class_id, 0) + 1
 
+            # if time elapsed
             if (
                 vote_started_at is not None
                 and time.monotonic() - vote_started_at >= VOTE_WINDOW_SECONDS
             ):
-                highest_vote_count = max(class_counts.values(), default=0)
-                winning_classes = [
-                    class_id
-                    for class_id, count in class_counts.items()
-                    if count == highest_vote_count
-                ]
+                # Take detection with highest votes
+                winning_class = max(class_counts, key=class_counts.get, default=None)
 
-                if highest_vote_count >= MIN_CLASS_VOTES and len(winning_classes) == 1:
-                    winning_class = winning_classes[0]
+                # Get count of winner
+                highest_vote_count = class_counts.get(winning_class, 0)
+
+                # Make sure detected item meets minimum vote threshold
+                if highest_vote_count >= MIN_CLASS_VOTES:
+
+                    # Load the list of poses for the detected class
                     pose_sequence = ROBOT_POSE_SEQUENCES.get(winning_class)
+
+                    # If as 4 and 5 dont have pose sequences (Yet?!?)
                     if pose_sequence:
                         print(
                             f"Class {winning_class} confirmed "
@@ -196,11 +212,12 @@ def main() -> None:
                         # Lower to collect
                         rtde_c.moveL(pose_sequence[1], speed=0.1, acceleration=0.1)
 
-                        # Suction cubes or tin
+                        # Suction cubes or mackrel tin
                         print("Doing a grip")
                         grip()
                         time.sleep(1.5)  # Wait for suction to engage
                         rtde_c.reuploadScript()
+                        time.sleep(0.5)
 
                         # Move up to clear
                         rtde_c.moveL(pose_sequence[2], speed=0.1, acceleration=0.1)
@@ -219,7 +236,7 @@ def main() -> None:
                         release()
                         time.sleep(1.5) # Debugging wait
                         rtde_c.reuploadScript()
-                        time.sleep(3) # Debug statement incase this takes a second as conveyor is being weird
+                        time.sleep(1.5) # Debug statement incase this takes a second as conveyor is being weird
 
                         # Start Conveyor moving here
                         rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, True) #turns on conveyor
