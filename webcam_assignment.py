@@ -216,7 +216,9 @@ def main() -> None:
                         print("Doing a grip")
                         grip()
                         time.sleep(1.5)  # Wait for suction to engage
-                        rtde_c.reuploadScript()
+
+                        # Below used to reupload script, to avoid robot not moving after running urp scripts
+                        rtde_c.reuploadScript() # taken from - https://lego8421.gitlab.io/ur_rtde/api/api.html
                         time.sleep(0.5)
 
                         # Move up to clear
@@ -251,12 +253,15 @@ def main() -> None:
 
                         # ---------- DO MOVES HERE (ROBOT STUFF) ----------
 
-
+                    # 4 or 5 detected
                     else:
                         print(f"Confirmed class {winning_class} has no pose sequence.")
+
+                # Hasnt met min threshold
                 else:
                     print("No clear class confirmation; robot will not move.")
 
+                # Reset values for next loop
                 class_counts.clear()
                 vote_started_at = None
 
