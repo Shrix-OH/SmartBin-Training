@@ -1,18 +1,11 @@
-# Code that uses a webcam to perform real-time object detection with YOLO
-# Shrix-OH
-
-# Required imports
+# Required imports for CV etc
 import argparse
 from pathlib import Path
 import sys
-
-from VGGripper import grip, release
-
-# Computer vision and YOLOv8 imports
 import cv2
 from ultralytics import YOLO
 
-# ------------------------------ ROBOTS ----------------------------------------------
+# ------------------------------ ROBOTS Imports ----------------------------------------------
 
 import rtde_control
 import rtde_receive
@@ -20,15 +13,19 @@ import rtde_io
 import time
 import numpy as np
 
+from VGGripper import grip, release
+
 ROBOT_IP = "192.168.77.2"
 CONVEYOR_OUTPUT = 1
 
-# ─── Connect ───────────────────────────────────────────────
+
+# ------------------------------ R ----------------------------------------------
+
 rtde_c = rtde_control.RTDEControlInterface(ROBOT_IP)
 rtde_r = rtde_receive.RTDEReceiveInterface(ROBOT_IP)
 rtde_io = rtde_io.RTDEIOInterface(ROBOT_IP)
 
-# ─── Read current state ────────────────────────────────────
+# ─── Read current state - Debug kinda ────────────────────────────────────
 actual_q = rtde_r.getActualQ()
 actual_pose = rtde_r.getActualTCPPose()
 actual_speed = rtde_r.getActualTCPSpeed()
@@ -49,8 +46,8 @@ pose0up = [0.657, -0.253, 0.162, 0.0, 3.14, 0.0] # X
 pose1up = [0.657, -0.152, 0.162, 0.0, 3.14, 0.0]
 pose2up = [0.657, -0.048, 0.162, 0.0, 3.14, 0.0]
 pose3up = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
-#pose4up = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
-#pose5up = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
+#pose4up = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0] # Not used anymore
+#pose5up = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]   # 4 and 5 are used for pause mode
 
 # Collect items poses
 pose0down = [0.657, -0.253, 0.125, 0.0, 3.14, 0.0] 
@@ -70,8 +67,8 @@ pose3clear = [0.637, 0.052, 0.262, 0.0, 3.14, 0.0]
 
 # add pose above deposit here
 # ----------------------------
-poseDrop = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0] # placeholder for now, will need to be above the deposit location
-poseDeposit = [0.7978, -0.319, 0.2332, 0.0, 3.14, 0.0]
+poseDrop = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0]
+poseDeposit = [0.7978, -0.319, 0.2332, 2.2, -2.2, 0.0]
 
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
 
@@ -84,7 +81,7 @@ ROBOT_POSE_SEQUENCES = {
     #5: [pose5up, pose5down, pose5clear],
 }
 VOTE_WINDOW_SECONDS = 1.0
-MIN_CLASS_VOTES = 5
+MIN_CLASS_VOTES = 15
 
 def parse_args() -> argparse.Namespace:
 
@@ -100,6 +97,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--iou", type=float, default=0.45, help="NMS IoU threshold")
 
     return parser.parse_args()
+
+# So speed and acceleration can be changed in one place
+def moveL(pose):
+    rtde_c.moveL(pose, speed=0.3, acceleration=0.3)
+
+# To attempt a switch to moveJ incase we want to try
+def moveJ(pose):
+    rtde_c.moveJ(pose, speed=0.3, acceleration=0.3)
 
 def main() -> None:
     # Parse command-line arguments
@@ -130,6 +135,10 @@ def main() -> None:
     class_counts = {}
     vote_started_at = None
     waiting_for_clear = False
+
+    sleep_time = 0.3
+
+    pause_mode = False # used for pause logic
 
     # Main inference loop
     while True:
@@ -196,8 +205,16 @@ def main() -> None:
                     # Load the list of poses for the detected class
                     pose_sequence = ROBOT_POSE_SEQUENCES.get(winning_class)
 
+                    # Pause Logic - 4 pauses, 5 unpauses
+                    if winning_class == 4:
+                        print("4 detected, now pauisng")
+                        pause_mode = True
+                    elif winning_class == 5:
+                        print("5 detected, unpausing")
+                        pause_mode = False
+
                     # If as 4 and 5 dont have pose sequences (Yet?!?)
-                    if pose_sequence:
+                    if pose_sequence and pause_mode == False:
                         print(
                             f"Class {winning_class} confirmed "
                             f"({highest_vote_count} frame votes); "
@@ -207,43 +224,54 @@ def main() -> None:
                         # ---------- DO MOVES HERE (ROBOT STUFF) ----------
 
                         # Move to above object
-                        rtde_c.moveL(pose_sequence[0], speed=0.1, acceleration=0.1)
+                        #rtde_c.moveL(pose_sequence[0], speed=0.3, acceleration=0.3)
+                        moveL(pose_sequence[0])  
 
                         # Lower to collect
-                        rtde_c.moveL(pose_sequence[1], speed=0.1, acceleration=0.1)
+                        #rtde_c.moveL(pose_sequence[1], speed=0.3, acceleration=0.3)
+                        moveL(pose_sequence[1])
 
                         # Suction cubes or mackrel tin
-                        print("Doing a grip")
+                        print("Vaccuum Grip")
                         grip()
-                        time.sleep(1.5)  # Wait for suction to engage
 
                         # Below used to reupload script, to avoid robot not moving after running urp scripts
+                        time.sleep(sleep_time)  # Wait for suction to engage - removed temp
                         rtde_c.reuploadScript() # taken from - https://lego8421.gitlab.io/ur_rtde/api/api.html
-                        time.sleep(0.5)
+                        time.sleep(sleep_time)
 
                         # Move up to clear
-                        rtde_c.moveL(pose_sequence[2], speed=0.1, acceleration=0.1)
-                        time.sleep(0.5) # Debugging wait
+                        #rtde_c.moveL(pose_sequence[2], speed=0.3, acceleration=0.3)
+                        moveL(pose_sequence[2])
+
+                        #time.sleep(0.5) # Debugging wait
 
                         # Add pose for above the drop, then lower to next one
-                        rtde_c.moveL(poseDrop, speed=0.1, acceleration=0.1) # Move to above the deposit location
-                        time.sleep(0.5) # Debugging wait
+                        #rtde_c.moveL(poseDrop, speed=0.3, acceleration=0.3) # Move to above the deposit location
+                        moveL(poseDrop) # Move to deposit location
+
+                        #time.sleep(0.5) # Debugging wait
 
                         # This needs to move to new deposit location (possibly needs a pose before it)
-                        rtde_c.moveL(poseDeposit, speed=0.1, acceleration=0.1)
-                        time.sleep(0.5) # Debugging wait
+                        #rtde_c.moveL(poseDeposit, speed=0.3, acceleration=0.3)
+                        moveL(poseDeposit)
+
+
+                        #time.sleep(0.5) # Debugging wait - removed temp
 
                         # Release gripper
-                        print("Undoing a grip")
+                        print("Vaccuum Release")
                         release()
-                        time.sleep(1.5) # Debugging wait
+
+                        time.sleep(sleep_time) # Debugging wait
                         rtde_c.reuploadScript()
-                        time.sleep(1.5) # Debug statement incase this takes a second as conveyor is being weird
+                        time.sleep(sleep_time) # Debug statement incase this takes a second as conveyor is being weird
 
                         # Start Conveyor moving here
                         rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, True) #turns on conveyor
                         try:
-                            rtde_c.moveL(poseHome, speed=0.1, acceleration=0.1) #Return while conveyor runs
+                            #rtde_c.moveL(poseHome, speed=0.3, acceleration=0.3) #Return while conveyor runs
+                            moveL(poseHome) #Return while conveyor runs
                         except Exception as e:
                             print(f"Error trying to move home while running conveyor: {e}")
                         finally:
@@ -255,11 +283,13 @@ def main() -> None:
 
                     # 4 or 5 detected
                     else:
-                        print(f"Confirmed class {winning_class} has no pose sequence.")
+                        # print(f"Confirmed class {winning_class} has no pose sequence")
+                        print(f"Pause mode is enabled: {winning_class}")
 
                 # Hasnt met min threshold
                 else:
-                    print("No clear class confirmation; robot will not move.")
+                    # Debug print
+                    print(f"No clear class confirmation; robot will not move: {winning_class} - {highest_vote_count}")
 
                 # Reset values for next loop
                 class_counts.clear()
