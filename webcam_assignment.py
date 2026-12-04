@@ -16,7 +16,8 @@ import numpy as np
 from VGGripper import grip, release
 
 ROBOT_IP = "192.168.77.2"
-CONVEYOR_OUTPUT = 1
+CONVEYOR_OUTPUT0 = 0
+CONVEYOR_OUTPUT1 = 1
 
 
 # ------------------------------ R ----------------------------------------------
@@ -28,7 +29,7 @@ rtde_io = rtde_io.RTDEIOInterface(ROBOT_IP)
 # ─── Read current state - Debug kinda ────────────────────────────────────
 actual_q = rtde_r.getActualQ()
 actual_pose = rtde_r.getActualTCPPose()
-actual_speed = rtde_r.getActualTCPSpeed()
+#actual_speed = rtde_r.getActualTCPSpeed()
 print(f"Current joints: {actual_q}")
 print(f"Current TCP:    {actual_pose}")
 
@@ -67,8 +68,12 @@ pose3clear = [0.637, 0.052, 0.262, 0.0, 3.14, 0.0]
 
 # add pose above deposit here
 # ----------------------------
-poseDrop = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0]
-poseDeposit = [0.7978, -0.319, 0.2332, 2.2, -2.2, 0.0]
+poseDrop0 = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0] # placeholder for now, will need to be above the deposit location
+poseDeposit0 = [0.7978, -0.319, 0.2332, 0.0, 3.14, 0.0]
+
+poseDrop1 = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0]
+poseDeposit1 = [0.7978, -0.319, 0.2332, 0.0, 3.14, 0.0]
+
 
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
 
@@ -80,6 +85,12 @@ ROBOT_POSE_SEQUENCES = {
     #4: [pose4up, pose4down, pose4clear],
     #5: [pose5up, pose5down, pose5clear],
 }
+
+ROBOT_CONVEYOR = {
+    0: [poseDrop0, poseDeposit0, CONVEYOR_OUTPUT0],
+    1: [poseDrop1, poseDeposit1, CONVEYOR_OUTPUT1],
+}
+
 VOTE_WINDOW_SECONDS = 1.0
 MIN_CLASS_VOTES = 15
 
@@ -205,6 +216,8 @@ def main() -> None:
                     # Load the list of poses for the detected class
                     pose_sequence = ROBOT_POSE_SEQUENCES.get(winning_class)
 
+                    conveyor_sequence = ROBOT_CONVEYOR.get(winning_class)
+
                     # Pause Logic - 4 pauses, 5 unpauses
                     if winning_class == 4:
                         print("4 detected, now pauisng")
@@ -248,13 +261,13 @@ def main() -> None:
 
                         # Add pose for above the drop, then lower to next one
                         #rtde_c.moveL(poseDrop, speed=0.3, acceleration=0.3) # Move to above the deposit location
-                        moveL(poseDrop) # Move to deposit location
+                        moveL(conveyor_sequence[0]) # Move to deposit location
 
                         #time.sleep(0.5) # Debugging wait
 
                         # This needs to move to new deposit location (possibly needs a pose before it)
                         #rtde_c.moveL(poseDeposit, speed=0.3, acceleration=0.3)
-                        moveL(poseDeposit)
+                        moveL(conveyor_sequence[1])
 
 
                         #time.sleep(0.5) # Debugging wait - removed temp
@@ -268,15 +281,14 @@ def main() -> None:
                         time.sleep(sleep_time) # Debug statement incase this takes a second as conveyor is being weird
 
                         # Start Conveyor moving here
-                        rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, True) #turns on conveyor
+                        rtde_io.setStandardDigitalOut(conveyor_sequence[2], True) #turns on conveyor
                         try:
                             #rtde_c.moveL(poseHome, speed=0.3, acceleration=0.3) #Return while conveyor runs
                             moveL(poseHome) #Return while conveyor runs
                         except Exception as e:
                             print(f"Error trying to move home while running conveyor: {e}")
                         finally:
-                             rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False) #turns off conveyor
-
+                            rtde_io.setStandardDigitalOut(conveyor_sequence[2], False) #turns off conveyor
                         waiting_for_clear = True
 
                         # ---------- DO MOVES HERE (ROBOT STUFF) ----------
