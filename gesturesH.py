@@ -1,3 +1,14 @@
+def gesture_box_side(coordinates, split_x):
+    """Return the side containing most of the box, or None for an even split."""
+    x_min, _, x_max, _ = coordinates
+    midpoint = (x_min + x_max) / 2
+    if midpoint < split_x:
+        return "left"
+    if midpoint > split_x:
+        return "right"
+    return None
+
+
 def split_gesture_detect(boxes, frame_width, split_ratio=0.5):
     """Separate YOLO detections into item, conveyor, and pause/resume gestures.
 
@@ -21,36 +32,42 @@ def split_gesture_detect(boxes, frame_width, split_ratio=0.5):
         return item_ids, conveyor_ids, control_ids
 
     # Convert the screen split from a proportion into a pixel coordinate.
-    split_x = frame_width * split_ratio
+    split_x = int(frame_width * split_ratio)
+    seen_sides = set()
 
     # Match each detection's box coordinates with its predicted class ID.
     for coordinates, class_value in zip(boxes.xyxy.tolist(), boxes.cls.tolist()):
         class_id = int(class_value)  # YOLO class IDs are numeric tensors.
 
+        # Use the side containing most of the box. An even split is ambiguous.
+        side = gesture_box_side(coordinates, split_x)
+        if side is None or side in seen_sides:
+            return set(), set(), set()
+        seen_sides.add(side)
+
         # Pause (4) and resume (5) work on either side of the screen.
         if class_id in (4, 5):
             control_ids.add(class_id)
-            continue  # This detection has been handled; skip the zone checks.
-
-        # xyxy is [left, top, right, bottom]; average the horizontal edges.
-        center_x = (coordinates[0] + coordinates[2]) / 2
-
         # On the left, gestures 1 and 2 choose conveyor 1 or 2.
-        if center_x < split_x and class_id in (1, 2):
+        elif side == "left" and class_id in (1, 2):
             conveyor_ids.add(class_id)
         # On the right, gestures 0-3 choose which item pickup pose to use.
-        elif center_x >= split_x and class_id in (0, 1, 2, 3):
+        elif side == "right" and class_id in (0, 1, 2, 3):
             item_ids.add(class_id)
 
-    # The caller uses these sets to update three separate vote counters.
+    # Control commands take priority and conflicting commands get no vote.
+    if control_ids:
+        return set(), set(), control_ids if len(control_ids) == 1 else set()
+
+    # The caller votes on a pickup/conveyor pair from the same frame.
     return item_ids, conveyor_ids, control_ids
 
 #--------------------------------------------------------------------------------------------------------------------
 
 def stable_winner(votes, minimum_votes):
-    """Return the most-voted class, or None if votes are weak or tied.
+    """Return the most-voted gesture or pair, or None if votes are weak or tied.
 
-    ``votes`` maps class IDs to their frame counts. Requiring a unique winner
+    ``votes`` maps gestures or pairs to their frame counts. Requiring a unique winner
     avoids choosing between equally likely gestures.
     """
     if not votes:
