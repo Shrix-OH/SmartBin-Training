@@ -73,7 +73,7 @@ poseDrop0 = [0.1792 , -0.4930, 0.3539, 0.0, 3.14, 0.0] # now correct positions
 poseDeposit0 = [0.1792, -0.4930, 0.253, 0.0, 3.14, 0.0]
 
 poseDrop1 = [0.7978, -0.319, 0.3332, 2.2, -2.2, 0.0]
-poseDeposit1 = [0.7978, -0.319, 0.2332, 0.0, 3.14, 0.0]
+poseDeposit1 = [0.7978, -0.319, 0.2332, 2.2, -2.2, 0.0]
 
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
 
@@ -301,6 +301,7 @@ def main() -> None:
 
                         # Start Conveyor moving here
                         rtde_io.setStandardDigitalOut(conveyor_sequence[2], True) #turns on conveyor
+                        time.sleep(1)
                         try:
                             #rtde_c.moveL(poseHome, speed=0.3, acceleration=0.3) #Return while conveyor runs
                             moveL(poseHome) #Return while conveyor runs
