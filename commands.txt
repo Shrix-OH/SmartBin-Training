@@ -1,0 +1,13 @@
+Env -> .venv\Scripts\activate 
+
+run for robot -> python webcam_assignment.py --weights C:\Users\putyourusernamehere\Desktop\CV\SmartBin-Training\runs\detect\runs\train\yolov8n-rf-3\weights\best.pt
+
+
+
+runs\detect\runs\train\yolov8n-rf-3\weights\best.pt
+
+python webcam_assignment.py --weights runs\detect\runs\train\yolov8n-rf-3\weights\best.pt
+
+
+Below is command for replacable alternate model running
+python webcam_assignment.py --weights runs\detect\runs\train\[put_folder_name_here]\weights\best.pt

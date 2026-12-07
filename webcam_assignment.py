@@ -284,12 +284,12 @@ def main() -> None:
                     # 4 or 5 detected
                     else:
                         # print(f"Confirmed class {winning_class} has no pose sequence")
-                        print(f"Pause mode is enabled: {winning_class}")
+                        print(f"Pause mode is enabled: winner:{winning_class} - votes:{highest_vote_count}")
 
                 # Hasnt met min threshold
                 else:
                     # Debug print
-                    print(f"No clear class confirmation; robot will not move: {winning_class} - {highest_vote_count}")
+                    print(f"No clear class confirmation; robot will not move: winner:{winning_class} - votes:{highest_vote_count}")
 
                 # Reset values for next loop
                 class_counts.clear()
