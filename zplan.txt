@@ -1,0 +1,26 @@
+gestures recognised:    0 1 2 3 4 5
+gestures for itens:     0 1 2 3 
+gestures for pause:     4 5 
+
+gestures for drop:      1 2     (Old is 2, new is 1)
+
+tuple method = [left detect, right detect]
+
+        left: items     rigth: drop location
+
+
+
+Examples [1 2] -> item 2 goes in old drop point
+
+Pause logic
+[4 4] toggles pause mode
+
+Queue bool
+[5 5] accepts current queue
+
+invalid => 
+[0-3 & 4-5] <==> [4-5 & 0-3] 
+[4 5] & [5 4]
+
+[0-3 & 0,3]
+

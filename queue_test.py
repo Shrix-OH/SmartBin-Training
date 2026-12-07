@@ -14,9 +14,13 @@ import time
 import numpy as np
 
 from VGGripper import grip, release
+from splitlib import read_gestures, stable_winner, PAUSE, ACCEPT
 
 ROBOT_IP = "192.168.77.2"
 CONVEYOR_OUTPUT = 1
+
+# Split logic from lib file
+from splitlib import read_gestures, stable_winner
 
 
 # ------------------------------ R ----------------------------------------------
@@ -67,8 +71,18 @@ pose3clear = [0.637, 0.052, 0.262, 0.0, 3.14, 0.0]
 
 # add pose above deposit here
 # ----------------------------
-poseDrop = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0]
-poseDeposit = [0.7978, -0.319, 0.2332, 2.2, -2.2, 0.0]
+poseDrop1 = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0]
+poseDeposit1 = [0.7978, -0.319, 0.2332, 2.2, -2.2, 0.0]
+
+
+poseDrop2 = [0.1792 , -0.4930, 0.3539, 0.0, 3.14, 0.0] # now correct positions
+poseDeposit2 = [0.1792, -0.4930, 0.253, 0.0, 3.14, 0.0]
+
+# Drop location chosen by the drop gesture: [above drop, deposit]
+DROP_POSES = {
+    1: [poseDrop1, poseDeposit1],
+    2: [poseDrop2, poseDeposit2],
+}
 
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
 
@@ -109,6 +123,42 @@ def moveJ(pose):
 def detect_class_from_frame():
     print("Doing detection")
 
+# Pick up one item and put it at the chosen drop location
+def pick_and_drop(item, drop, sleep_time):
+    pose_sequence = ROBOT_POSE_SEQUENCES[item]
+    drop_above, drop_deposit = DROP_POSES[drop]
+    print(f"Moving item {item} to drop {drop}")
+
+    # Move to above object
+    moveL(pose_sequence[0])
+
+    # Lower to collect
+    moveL(pose_sequence[1])
+
+    # Suction cubes or mackrel tin
+    print("Vaccuum Grip")
+    grip()
+
+    # Below used to reupload script, to avoid robot not moving after running urp scripts
+    time.sleep(sleep_time)  # Wait for suction to engage
+    rtde_c.reuploadScript() # taken from - https://lego8421.gitlab.io/ur_rtde/api/api.html
+    time.sleep(sleep_time)
+
+    # Move up to clear
+    moveL(pose_sequence[2])
+
+    # Move to above the deposit location, then lower to deposit
+    moveL(drop_above)
+    moveL(drop_deposit)
+
+    # Release gripper
+    print("Vaccuum Release")
+    release()
+
+    time.sleep(sleep_time)
+    rtde_c.reuploadScript()
+    time.sleep(sleep_time) # Incase this takes a second as conveyor is being weird
+
 def main() -> None:
     # Parse command-line arguments
     args = parse_args()
@@ -139,9 +189,8 @@ def main() -> None:
     vote_started_at = None
     waiting_for_clear = False
 
-    # To queue orders for packaging
+    # To queue orders for packaging, as (item, drop) pairs
     item_queue = []
-    list_accepted = False
 
     sleep_time = 0.3
 
@@ -168,164 +217,98 @@ def main() -> None:
         # Take detected classes from frame
         boxes = results[0].boxes
 
-        # Remove duplicates
+        # Any detection at all - used to know when hands have left the frame
         detected_classes = set()
-
         if boxes is not None and len(boxes) > 0:
             detected_classes = {int(class_id) for class_id in boxes.cls.tolist()}
 
-        # Logic for during / after detection
+        # One vote for this frame: ("pair", item, drop), ("control", 4/5) or None
+        vote = read_gestures(boxes, frame.shape[1])
+
+        # After an action, wait until hands are removed before voting again
         if waiting_for_clear:
             if not detected_classes:
                 waiting_for_clear = False
-                print("Detection cleared; ready to confirm another object.")
-        
+                print("Detection cleared; ready for the next gesture.")
+
         # Otherwise start detecting again
         else:
 
-            # Items detected
-            if detected_classes:
+            # Valid gesture combination this frame
+            if vote is not None:
 
-                # If first detected, start voting
+                # If first valid vote, start the voting window
                 if vote_started_at is None:
                     vote_started_at = time.monotonic()
                     class_counts.clear()
 
-                # Count a class once per frame, even if multiple present
-                for class_id in detected_classes:
-                    class_counts[class_id] = class_counts.get(class_id, 0) + 1
+                class_counts[vote] = class_counts.get(vote, 0) + 1
 
-            # if time elapsed
+            # Voting window finished
             if (
                 vote_started_at is not None
                 and time.monotonic() - vote_started_at >= VOTE_WINDOW_SECONDS
             ):
-                # Take detection with highest votes
-                winning_class = max(class_counts, key=class_counts.get, default=None)
+                # Most voted decision, or None if too few votes / a tie
+                winner = stable_winner(class_counts, MIN_CLASS_VOTES)
 
-                # Get count of winner
-                highest_vote_count = class_counts.get(winning_class, 0)
+                if winner is None:
+                    print(f"No clear decision; votes: {class_counts}")
 
-                # Make sure detected item meets minimum vote threshold
-                if highest_vote_count >= MIN_CLASS_VOTES:
+                # 4 on both sides - toggle pause
+                elif winner == ("control", PAUSE):
+                    pause_mode = not pause_mode
+                    print(f"Pause mode {'ON' if pause_mode else 'OFF'}")
+                    waiting_for_clear = True
 
-                    if winning_class == 5:
-                        list_accepted = True
+                # Paused - ignore everything except unpausing
+                elif pause_mode:
+                    print(f"Paused; ignoring {winner}")
 
-                    # ADD TO THE LIST
-                    if winning_class != 4 and winning_class != 5 and winning_class not in item_queue:
-                        item_queue.append(winning_class)
-                        print(f"Class {winning_class} confirmed ({highest_vote_count} frame votes); added to queue.")
-                        print(f"List of items: {item_queue}")
+                # 5 on both sides - run the queue
+                elif winner == ("control", ACCEPT):
+                    if not item_queue:
+                        print("Queue is empty; nothing to run")
+                    else:
+                        print(f"Running queue: {item_queue}")
 
-                    if list_accepted and len(item_queue) > 0:
-                        for i in item_queue:
-
-
-                            # Load the list of poses for the detected class
-                            # pose_sequence = ROBOT_POSE_SEQUENCES.get(winning_class)
-                            pose_sequence = ROBOT_POSE_SEQUENCES.get(i)
-
-
-                            """
-                            # Pause Logic - 4 pauses, 5 unpauses
-                            if winning_class == 4:
-                                print("4 detected, now pauisng")
-                                pause_mode = True
-                            elif winning_class == 5:
-                                print("5 detected, unpausing")
-                                pause_mode = False
-                            """
-
-                            # If as 4 and 5 dont have pose sequences (Yet?!?)
-                            if pose_sequence and pause_mode == False:
-                                print(
-                                    f"Class {winning_class} confirmed "
-                                    f"({highest_vote_count} frame votes); "
-                                    f"executing {len(pose_sequence)} pose(s)."
-                                )
-
-                                # ---------- DO MOVES HERE (ROBOT STUFF) ----------
-
-                                # Move to above object
-                                #rtde_c.moveL(pose_sequence[0], speed=0.3, acceleration=0.3)
-                                moveL(pose_sequence[0])  
-
-                                # Lower to collect
-                                #rtde_c.moveL(pose_sequence[1], speed=0.3, acceleration=0.3)
-                                moveL(pose_sequence[1])
-
-                                # Suction cubes or mackrel tin
-                                print("Vaccuum Grip")
-                                grip()
-
-                                # Below used to reupload script, to avoid robot not moving after running urp scripts
-                                time.sleep(sleep_time)  # Wait for suction to engage - removed temp
-                                rtde_c.reuploadScript() # taken from - https://lego8421.gitlab.io/ur_rtde/api/api.html
-                                time.sleep(sleep_time)
-
-                                # Move up to clear
-                                #rtde_c.moveL(pose_sequence[2], speed=0.3, acceleration=0.3)
-                                moveL(pose_sequence[2])
-
-                                #time.sleep(0.5) # Debugging wait
-
-                                # Add pose for above the drop, then lower to next one
-                                #rtde_c.moveL(poseDrop, speed=0.3, acceleration=0.3) # Move to above the deposit location
-                                moveL(poseDrop) # Move to deposit location
-
-                                #time.sleep(0.5) # Debugging wait
-
-                                # This needs to move to new deposit location (possibly needs a pose before it)
-                                #rtde_c.moveL(poseDeposit, speed=0.3, acceleration=0.3)
-                                moveL(poseDeposit)
+                        # ---------- DO MOVES HERE (ROBOT STUFF) ----------
+                        for item, drop in item_queue:
+                            pick_and_drop(item, drop, sleep_time)
+                            moveL(poseHome)
 
 
-                                #time.sleep(0.5) # Debugging wait - removed temp
-
-                                # Release gripper
-                                print("Vaccuum Release")
-                                release()
-
-                                time.sleep(sleep_time) # Debugging wait
-                                rtde_c.reuploadScript()
-                                time.sleep(sleep_time) # Debug statement incase this takes a second as conveyor is being weird
-
+                        # Need logic for which conveyor
+                        
                         # Start Conveyor moving here
                         rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, True) #turns on conveyor
-                        try:
-                            #rtde_c.moveL(poseHome, speed=0.3, acceleration=0.3) #Return while conveyor runs
-                            moveL(poseHome) #Return while conveyor runs
-                        except Exception as e:
-                            print(f"Error trying to move home while running conveyor: {e}")
-                        finally:
-                             rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False) #turns off conveyor
+                        time.sleep(3)
+                        rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False)
 
-                        waiting_for_clear = True
+                        # try:
+                        #     moveL(poseHome) #Return while conveyor runs
+                        # except Exception as e:
+                        #     print(f"Error trying to move home while running conveyor: {e}")
+                        # finally:
+                        #     rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False) #turns off conveyor
 
                         # Empty item queue
                         item_queue.clear()
 
-                        # Resetting boolean for loop
-                        list_accepted = False
+                    waiting_for_clear = True
 
-                        # ---------- DO MOVES HERE (ROBOT STUFF) ----------
-
-                    # 4 or 5 detected
-                    else:
-                        # print(f"Confirmed class {winning_class} has no pose sequence")
-
-                        print("Duplicate, not adding to queue")
-                        #print(f"Pause mode is enabled: winner:{winning_class} - votes:{highest_vote_count}")
-
-                # Hasnt met min threshold
+                # Item on one side, drop on the other - add to queue
                 else:
-                    # Debug print
-                    print(f"No clear class confirmation; robot will not move: winner:{winning_class} - votes:{highest_vote_count}")
+                    _, item, drop = winner
+                    if item in [queued_item for queued_item, _ in item_queue]:
+                        print(f"Item {item} already queued, not adding")
+                    else:
+                        item_queue.append((item, drop))
+                        print(f"Item {item} -> drop {drop} added ({class_counts[winner]} frame votes)")
+                        print(f"Queue: {item_queue}")
 
                 # Reset values for next loop
                 class_counts.clear()
-
                 vote_started_at = None
 
         # Exit on ESC or 'q' key
