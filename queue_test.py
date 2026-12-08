@@ -97,6 +97,7 @@ ROBOT_POSE_SEQUENCES = {
 VOTE_WINDOW_SECONDS = 1.0
 MIN_CLASS_VOTES = 15
 
+# Set up parser for command line parameter passing
 def parse_args() -> argparse.Namespace:
 
     # Set up argument parser
@@ -104,7 +105,7 @@ def parse_args() -> argparse.Namespace:
 
     # Inference parameters
     parser.add_argument("--weights", type=str, required=True, help="Path to trained weights (e.g., runs/train/exp/weights/best.pt)")
-    parser.add_argument("--device", type=str, default=None, help="Device: 0, 0,1 or cpu")
+    parser.add_argument("--device", type=str, default=None, help="Device: 0, 1 or cpu")
     parser.add_argument("--camera", type=int, default=0, help="Webcam index (0 is default laptop camera, 1 for external USB camera)")
     parser.add_argument("--imgsz", type=int, default=640, help="Inference image size")
     parser.add_argument("--conf", type=float, default=0.45, help="Confidence threshold")
@@ -112,22 +113,22 @@ def parse_args() -> argparse.Namespace:
 
     return parser.parse_args()
 
-# So speed and acceleration can be changed in one place
+# So speed and acceleration can be changed in one place for moveL
 def moveL(pose):
     rtde_c.moveL(pose, speed=0.3, acceleration=0.3)
 
-# To attempt a switch to moveJ incase we want to try
+# To attempt a switch to moveJ incase we want to try            DIDNT GET USED YET
 def moveJ(pose):
     rtde_c.moveJ(pose, speed=0.3, acceleration=0.3)
 
-def detect_class_from_frame():
-    print("Doing detection")
-
-# Pick up one item and put it at the chosen drop location
+# Pick up one item and put it at the chosen drop location - Logic coveres complete actions for 1 case
 def pick_and_drop(item, drop, sleep_time):
-    pose_sequence = ROBOT_POSE_SEQUENCES[item]
-    drop_above, drop_deposit = DROP_POSES[drop]
-    print(f"Moving item {item} to drop {drop}")
+
+    # A lot of sleep statements for transferring control from urp scripts to RDTE and vice versa
+
+    pose_sequence = ROBOT_POSE_SEQUENCES[item]      # Choose correct sequence based off item
+    drop_above, drop_deposit = DROP_POSES[drop]     # Choose either drop location 1 or 2 (conveyors)
+    print(f"Moving item {item} to drop {drop}")     # Print both options
 
     # Move to above object
     moveL(pose_sequence[0])
@@ -147,7 +148,7 @@ def pick_and_drop(item, drop, sleep_time):
     # Move up to clear
     moveL(pose_sequence[2])
 
-    # Move to above the deposit location, then lower to deposit
+    # Move to above the deposit location, then lower to deposit (1 of 2 drop locations)
     moveL(drop_above)
     moveL(drop_deposit)
 
@@ -184,17 +185,13 @@ def main() -> None:
     window_name = "YOLOv8 Webcam"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
-    # Variables for loop logic
-    class_counts = {}
-    vote_started_at = None
-    waiting_for_clear = False
-
-    # To queue orders for packaging, as (item, drop) pairs
-    item_queue = []
-
-    sleep_time = 0.3
-
-    pause_mode = False # used for pause logic
+    # ------------------------------------ Variables for loop logic ------------------------------------
+    class_counts = {}           # count votes per class during vote window
+    vote_started_at = None      # save time of start of vote for comparison later
+    waiting_for_clear = False   # boolean to delay re detections
+    item_queue = []             # To queue orders for packaging, as (item, drop) pairs
+    sleep_time = 0.3            # sleep time variable
+    pause_mode = False          # used for pause logic, boolean to block some
 
     # Main inference loop
     while True:
@@ -205,12 +202,8 @@ def main() -> None:
 
         # Perform inference
         results = model.predict(source=frame, imgsz=args.imgsz, conf=args.conf, iou=args.iou, verbose=False)
-
-        # Get plotted frame
-        plotted = results[0].plot()
-
-        cv2.imshow(window_name, plotted)
-
+        plotted = results[0].plot()         # Get plotted frame
+        cv2.imshow(window_name, plotted)    # Show the frame with boxes
 
         # LOGIC FOR ROBOT -----------------------------------------------------------
 
@@ -245,10 +238,8 @@ def main() -> None:
                 class_counts[vote] = class_counts.get(vote, 0) + 1
 
             # Voting window finished
-            if (
-                vote_started_at is not None
-                and time.monotonic() - vote_started_at >= VOTE_WINDOW_SECONDS
-            ):
+            if (vote_started_at is not None and time.monotonic() - vote_started_at >= VOTE_WINDOW_SECONDS):
+
                 # Most voted decision, or None if too few votes / a tie
                 winner = stable_winner(class_counts, MIN_CLASS_VOTES)
 
@@ -261,7 +252,7 @@ def main() -> None:
                     print(f"Pause mode {'ON' if pause_mode else 'OFF'}")
                     waiting_for_clear = True
 
-                # Paused - ignore everything except unpausing
+                # Pausing priority comes before other elifs for detections
                 elif pause_mode:
                     print(f"Paused; ignoring {winner}")
 
@@ -276,28 +267,19 @@ def main() -> None:
                         for item, drop in item_queue:
                             pick_and_drop(item, drop, sleep_time)
                             moveL(poseHome)
-
-
-                        # Need logic for which conveyor
+                        # ---------- DO MOVES HERE (ROBOT STUFF) ----------
                         
                         # Start Conveyor moving here
                         rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, True) #turns on conveyor
                         time.sleep(3)
-                        rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False)
+                        rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False) # end conveyor
 
-                        # try:
-                        #     moveL(poseHome) #Return while conveyor runs
-                        # except Exception as e:
-                        #     print(f"Error trying to move home while running conveyor: {e}")
-                        # finally:
-                        #     rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False) #turns off conveyor
-
-                        # Empty item queue
+                        # Empty item queue once all moves are done and conveyor has moved
                         item_queue.clear()
 
                     waiting_for_clear = True
 
-                # Item on one side, drop on the other - add to queue
+                # Normal detection, add to queue(No Duplicates)
                 else:
                     _, item, drop = winner
                     if item in [queued_item for queued_item, _ in item_queue]:
