@@ -41,4 +41,4 @@ Thumbs.db
 
 # YOLO training outputs (optional - uncomment if you don't want to track these)
 # runs/
-# *.pt
+Hand.yolov12/
