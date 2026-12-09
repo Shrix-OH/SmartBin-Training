@@ -17,11 +17,9 @@ from VGGripper import grip, release
 from splitlib import read_gestures, stable_winner, PAUSE, ACCEPT
 
 ROBOT_IP = "192.168.77.2"
-CONVEYOR_OUTPUT = 1
 
 # Split logic from lib file
 from splitlib import read_gestures, stable_winner
-
 
 # ------------------------------ R ----------------------------------------------
 
@@ -55,7 +53,7 @@ pose3up = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
 
 # Collect items poses
 pose0down = [0.657, -0.253, 0.125, 0.0, 3.14, 0.0] 
-pose1down = [0.657, -0.152, 0.125, 0.0, 3.14, 0.0]
+pose1down = [0.657, -0.152, 0.135, 0.0, 3.14, 0.0]
 pose2down = [0.657, -0.048, 0.125, 0.0, 3.14, 0.0]
 pose3down = [0.637, 0.052, 0.113, 0.0, 3.14, 0.0]
 #pose4down = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
@@ -70,18 +68,23 @@ pose3clear = [0.637, 0.052, 0.262, 0.0, 3.14, 0.0]
 #pose5clear = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 
 # add pose above deposit here
-# ----------------------------
 poseDrop1 = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0]
 poseDeposit1 = [0.7978, -0.319, 0.2332, 2.2, -2.2, 0.0]
 
 
-poseDrop2 = [0.1792 , -0.4930, 0.3539, 0.0, 3.14, 0.0] # now correct positions
-poseDeposit2 = [0.1792, -0.4930, 0.253, 0.0, 3.14, 0.0]
+poseDrop2 = [0.1792 , -0.506, 0.3539, 0.0, 3.14, 0.0] # now correct positions
+poseDeposit2 = [0.1792, -0.506, 0.253, 0.0, 3.14, 0.0]
 
 # Drop location chosen by the drop gesture: [above drop, deposit]
 DROP_POSES = {
     1: [poseDrop1, poseDeposit1],
     2: [poseDrop2, poseDeposit2],
+}
+
+# Conveyor output numbers against choice options
+CONVEYOR_OUTPUT = {
+    1: 0,
+    2: 1,
 }
 
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
@@ -91,9 +94,8 @@ ROBOT_POSE_SEQUENCES = {
     1: [pose1up, pose1down, pose1clear],
     2: [pose2up, pose2down, pose2clear],
     3: [pose3up, pose3down, pose3clear],
-    #4: [pose4up, pose4down, pose4clear],
-    #5: [pose5up, pose5down, pose5clear],
 }
+
 VOTE_WINDOW_SECONDS = 1.0
 MIN_CLASS_VOTES = 15
 
@@ -280,16 +282,28 @@ def main() -> None:
                         print(f"Running queue: {item_queue}")
 
                         # ---------- DO MOVES HERE (ROBOT STUFF) ----------
+
+                        # hold int count for each unique drop location (2 for now)
+                        remaining_by_drop = {
+                            drop_id: sum(queued_drop == drop_id for _, queued_drop in item_queue)
+                            for drop_id in DROP_POSES
+                        }
+
                         for item, drop in item_queue:
                             pick_and_drop(item, drop, sleep_time)
+                            remaining_by_drop[drop] -= 1
                             moveL(poseHome)
+
+                            # If no more items to drop in that location
+                            if remaining_by_drop[drop] == 0:
+                                conveyor_output = CONVEYOR_OUTPUT[drop]
+                                try:
+                                    rtde_io.setStandardDigitalOut(conveyor_output, True)
+                                    time.sleep(3)
+                                finally:
+                                    rtde_io.setStandardDigitalOut(conveyor_output, False)
                         # ---------- DO MOVES HERE (ROBOT STUFF) ----------
                         
-                        # Start Conveyor moving here
-                        rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, True) #turns on conveyor
-                        time.sleep(3)
-                        rtde_io.setStandardDigitalOut(CONVEYOR_OUTPUT, False) # end conveyor
-
                         # Empty item queue once all moves are done and conveyor has moved
                         item_queue.clear()
 
