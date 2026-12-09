@@ -68,8 +68,8 @@ pose3clear = [0.637, 0.052, 0.262, 0.0, 3.14, 0.0]
 #pose5clear = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 
 # add pose above deposit here
-poseDrop1 = [0.7978, -0.319, 0.3332, 0.0, 3.14, 0.0]
-poseDeposit1 = [0.7978, -0.319, 0.2332, 2.2, -2.2, 0.0]
+poseDrop1 = [0.8, -0.319, 0.3332, 0.0, 3.14, 0.0]
+poseDeposit1 = [0.8, -0.319, 0.2332, 2.2, -2.2, 0.0]
 
 
 poseDrop2 = [0.1792 , -0.506, 0.3539, 0.0, 3.14, 0.0] # now correct positions
@@ -83,8 +83,8 @@ DROP_POSES = {
 
 # Conveyor output numbers against choice options
 CONVEYOR_OUTPUT = {
-    1: 0,
-    2: 1,
+    1: 1,
+    2: 0,
 }
 
 poseHome = [0.657, -0.087, 0.441, 0.0, 3.14, 0.0] # X
@@ -299,7 +299,7 @@ def main() -> None:
                                 conveyor_output = CONVEYOR_OUTPUT[drop]
                                 try:
                                     rtde_io.setStandardDigitalOut(conveyor_output, True)
-                                    time.sleep(3)
+                                    time.sleep(4)
                                 finally:
                                     rtde_io.setStandardDigitalOut(conveyor_output, False)
                         # ---------- DO MOVES HERE (ROBOT STUFF) ----------
