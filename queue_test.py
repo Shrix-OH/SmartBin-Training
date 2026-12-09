@@ -203,6 +203,22 @@ def main() -> None:
         # Perform inference
         results = model.predict(source=frame, imgsz=args.imgsz, conf=args.conf, iou=args.iou, verbose=False)
         plotted = results[0].plot()         # Get plotted frame
+
+
+
+        # display QOL line etc and calculations
+        height, width = plotted.shape[:2]
+        split_x = width // 2
+        cv2.line(plotted, (split_x, 0), (split_x, height), (0, 255, 255), 2)
+
+        # Text display
+        cv2.putText(plotted, "ITEM", (20, 35),
+            cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+        cv2.putText(plotted, "DROP LOCATION", (split_x + 20, 35),
+            cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+
+
+
         cv2.imshow(window_name, plotted)    # Show the frame with boxes
 
         # LOGIC FOR ROBOT -----------------------------------------------------------
