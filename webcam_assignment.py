@@ -19,7 +19,7 @@ ROBOT_IP = "192.168.77.2"
 CONVEYOR_OUTPUT = 1
 
 
-# ------------------------------ R ----------------------------------------------
+# ------------------------------ RTDE INIT Stuff ----------------------------------------------
 
 rtde_c = rtde_control.RTDEControlInterface(ROBOT_IP)
 rtde_r = rtde_receive.RTDEReceiveInterface(ROBOT_IP)
@@ -34,36 +34,30 @@ print(f"Current TCP:    {actual_pose}")
 
 # -------------------------------------------------------------------------------------
 
-# 0 -> Yellow
-# 1 -> Red
-# 2 -> Blue
-# 3 -> Mack
+# 0 -> Cubes
+# 1 -> Octagon (Technically Octagonal Prism)
+# 2 -> Cubes
+# 3 -> Mackrel
 
 # MINIMUM Z IS ~1
 
 # Hover above poses
-pose0up = [0.657, -0.253, 0.162, 0.0, 3.14, 0.0] # X
+pose0up = [0.657, -0.253, 0.162, 0.0, 3.14, 0.0]
 pose1up = [0.657, -0.152, 0.162, 0.0, 3.14, 0.0]
 pose2up = [0.657, -0.048, 0.162, 0.0, 3.14, 0.0]
 pose3up = [0.637, 0.052, 0.162, 0.0, 3.14, 0.0]
-#pose4up = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0] # Not used anymore
-#pose5up = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]   # 4 and 5 are used for pause mode
 
 # Collect items poses
 pose0down = [0.657, -0.253, 0.125, 0.0, 3.14, 0.0] 
 pose1down = [0.657, -0.152, 0.125, 0.0, 3.14, 0.0]
 pose2down = [0.657, -0.048, 0.125, 0.0, 3.14, 0.0]
 pose3down = [0.637, 0.052, 0.113, 0.0, 3.14, 0.0]
-#pose4down = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
-#pose5down = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 
 # TBD - Clear high, avoid colisions
 pose0clear = [0.657, -0.253, 0.262, 0.0, 3.14, 0.0]
 pose1clear = [0.657, -0.152, 0.262, 0.0, 3.14, 0.0]
 pose2clear = [0.657, -0.048, 0.262, 0.0, 3.14, 0.0]
 pose3clear = [0.637, 0.052, 0.262, 0.0, 3.14, 0.0]
-#pose4clear = [0.657, -0.4, 0.441, 0.0, 3.14, 0.0]
-#pose5clear = [0.5, -0.0, 0.441, 0.0, 3.14, 0.0]
 
 # add pose above deposit here
 # ----------------------------
@@ -77,8 +71,6 @@ ROBOT_POSE_SEQUENCES = {
     1: [pose1up, pose1down, pose1clear],
     2: [pose2up, pose2down, pose2clear],
     3: [pose3up, pose3down, pose3clear],
-    #4: [pose4up, pose4down, pose4clear],
-    #5: [pose5up, pose5down, pose5clear],
 }
 VOTE_WINDOW_SECONDS = 1.0
 MIN_CLASS_VOTES = 15
@@ -213,9 +205,10 @@ def main() -> None:
                         print("5 detected, unpausing")
                         pause_mode = False
 
-                    # If as 4 and 5 dont have pose sequences (Yet?!?)
+                    # if for present pose sequence and pause mode has to be off
                     if pose_sequence and pause_mode == False:
                         print(
+                            # These prints are for debugging but also handy for operator
                             f"Class {winning_class} confirmed "
                             f"({highest_vote_count} frame votes); "
                             f"executing {len(pose_sequence)} pose(s)."
@@ -223,12 +216,10 @@ def main() -> None:
 
                         # ---------- DO MOVES HERE (ROBOT STUFF) ----------
 
-                        # Move to above object
-                        #rtde_c.moveL(pose_sequence[0], speed=0.3, acceleration=0.3)
+                        # Move to above objec
                         moveL(pose_sequence[0])  
 
                         # Lower to collect
-                        #rtde_c.moveL(pose_sequence[1], speed=0.3, acceleration=0.3)
                         moveL(pose_sequence[1])
 
                         # Suction cubes or mackrel tin
@@ -244,20 +235,11 @@ def main() -> None:
                         #rtde_c.moveL(pose_sequence[2], speed=0.3, acceleration=0.3)
                         moveL(pose_sequence[2])
 
-                        #time.sleep(0.5) # Debugging wait
-
                         # Add pose for above the drop, then lower to next one
-                        #rtde_c.moveL(poseDrop, speed=0.3, acceleration=0.3) # Move to above the deposit location
                         moveL(poseDrop) # Move to deposit location
 
-                        #time.sleep(0.5) # Debugging wait
-
                         # This needs to move to new deposit location (possibly needs a pose before it)
-                        #rtde_c.moveL(poseDeposit, speed=0.3, acceleration=0.3)
                         moveL(poseDeposit)
-
-
-                        #time.sleep(0.5) # Debugging wait - removed temp
 
                         # Release gripper
                         print("Vaccuum Release")

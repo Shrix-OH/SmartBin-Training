@@ -9,13 +9,13 @@ ACCEPT = 5                     # shown on both sides: run the queue
 
 
 def read_gestures(boxes, frame_width, split_ratio=0.5):
-    """Turn one frame's YOLO detections into a single vote.
 
-    Returns:
-        ("pair", item, drop)  - an item gesture on one side, a drop gesture on the other
-        ("control", 4 or 5)   - the same pause/accept gesture on both sides
-        None                  - anything else (one hand, two on one side, invalid combo)
-    """
+#    Returns:
+
+#    ("pair", item, drop)  - an item gesture on one side, a drop gesture on the other
+#    ("control", 4 or 5)   - the same pause/accept gesture on both sides
+#    None                  - anything else (one hand, two on one side, invalid combo)
+
     # Need exactly one gesture on each side.
     if boxes is None or len(boxes) != 2:
         return None
@@ -46,8 +46,8 @@ def read_gestures(boxes, frame_width, split_ratio=0.5):
     return None
 
 
+# Return the most-voted entry in votes, or None if it has too few votes or is tied.
 def stable_winner(votes, minimum_votes):
-    """Return the most-voted entry in ``votes``, or None if it has too few votes or is tied."""
     if not votes:
         return None
 
